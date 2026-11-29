@@ -190,17 +190,29 @@ export default async function handler(req, res) {
       body: JSON.stringify(payload)
     });
 
-    const vertexData = await vertexRes.json();
+    const vertexData = await vertexRes.json().catch(() => ({}));
 
     if (!vertexRes.ok) {
       // Graceful error message if billing is not yet activated
-      if (vertexData.error?.message?.includes('billing')) {
+      if (/billing/i.test(vertexData.error?.message || '')) {
         return res.status(503).json({
-          error: 'Virtual Try-On is connected, but Google Cloud billing is not enabled yet.', code: 'BILLING_DISABLED'
+          error: 'Virtual try-on is almost ready. Please check back soon.', code: 'BILLING_DISABLED'
         });
       }
-      return res.status(vertexRes.status).json({
-        error: vertexData.error?.message || 'Vertex AI Virtual Try-On failed.', code: vertexData.error?.status || 'VERTEX_AI_ERROR'
+      // Log the real Google error server-side only; never send it to the browser.
+      console.error('Vertex AI error', vertexRes.status, vertexData.error?.status, vertexData.error?.message);
+      if (vertexRes.status === 429) {
+        return res.status(503).json({
+          error: 'Virtual try-on is very busy right now. Please try again in a few minutes.', code: 'TRY_ON_BUSY'
+        });
+      }
+      if (vertexRes.status === 400) {
+        return res.status(422).json({
+          error: 'We could not create a preview from that photo. Please try a clear, front-facing photo with good lighting.', code: 'PHOTO_NOT_USABLE'
+        });
+      }
+      return res.status(502).json({
+        error: 'Virtual try-on is temporarily unavailable. Please try again shortly.', code: 'TRY_ON_UNAVAILABLE'
       });
     }
 
@@ -217,6 +229,7 @@ export default async function handler(req, res) {
       resultImage: `data:${outputMime};base64,${outputB64}`
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'Internal server error processing try-on.' });
+    console.error('virtual-try-on failed:', err);
+    return res.status(500).json({ error: 'Something went wrong creating your preview. Please try again.', code: 'TRY_ON_ERROR' });
   }
-      }
+        }
