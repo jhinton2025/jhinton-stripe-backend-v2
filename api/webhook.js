@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import getRawBody from 'raw-body';
 import nodemailer from 'nodemailer';
 import { sendAdminOrderNotification } from '../lib/admin-order-email.js';
+import { isClubJoin, notifyClubJoin } from '../lib/club.js';
 
 export const config = {
   api: { bodyParser: false }
@@ -236,6 +237,17 @@ export default async function handler(req, res) {
 
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object;
+
+      // Club memberships are not product orders: no order sync or shipping emails.
+      if (isClubJoin(session)) {
+        try {
+          await notifyClubJoin(stripe, event);
+        } catch (clubError) {
+          console.error('J.HINTON Club notify error:', clubError);
+          return res.status(500).json({ received: true, clubNotified: false });
+        }
+        return res.status(200).json({ received: true, clubNotified: true });
+      }
 
       console.log('J.HINTON paid order', {
         orderNumber: session.client_reference_id,

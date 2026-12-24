@@ -2,21 +2,17 @@
 // Called from j-hinton.com/club.html. Stripe Checkout collects the card and creates the
 // yearly subscription; the subscription's jh_club=yes tag is what makes someone a member.
 
-const Stripe = require('stripe');
-const { CLUB, isClubMember } = require('../lib/club.js');
+import Stripe from 'stripe';
+import { applyCors } from '../cors.js';
+import { CLUB, isClubMember } from '../lib/club.js';
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-
-module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', 'https://j-hinton.com');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') return res.status(204).end();
+export default async function handler(req, res) {
+  if (applyCors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
 
   try {
     if (!process.env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY is not configured.');
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const email = String(body.email || '').trim().toLowerCase();
@@ -72,4 +68,4 @@ module.exports = async function handler(req, res) {
     console.error('Club session error:', error);
     return res.status(400).json({ error: 'Unable to start your membership. Please try again.' });
   }
-};
+}
